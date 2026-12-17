@@ -60,7 +60,7 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 | `BOOT_NOTIFIER_ENV` | the whole boot-notifier `config.env` | `apps/boot-notifier/config.env` | Yes |
 | `MYSQL_ROOT_PASSWORD` | mysql container root password | `services/infra/.env` | No (manual infrastructure apply) |
 | `REDIS_PASSWORD` | redis `--requirepass` value | `services/infra/.env` | No (stored only; Redis remains manually managed) |
-| `MAIL_ENV` | the whole mail server `.env` (Stalwart admin, `contact@` mailbox password, `RESEND_RELAY_KEY`) | `services/mail/.env` | No (stored only; server copy at `~/Downloads/mailserver/.env`) |
+| `MAIL_ENV` | the whole mail server `.env` (Stalwart admin, `contact@` mailbox passwords for both domains, `RESEND_RELAY_KEY`) | `services/mail/.env` | No (stored only; server copy at `~/Downloads/mailserver/.env`) |
 | `MAIL_RELAY_KEY` | Resend sending-only API key used as the SMTP relay password | `services/mail/.env` | No (stored only) |
 
 - `BOOT_NOTIFIER_ENV`: if it differs from the server file, CD rewrites the file with mode 0600 and redeploys boot-notifier, which sends one boot notification. If the secret is empty, the server file is kept. To rotate it, see [Commands](#commands).
@@ -107,14 +107,15 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 
 ## Mail
 
-- Stalwart (`mailserver` container) receives mail for `kimtaeeun.site` directly on port 25 (the KT line allows inbound and outbound 25; the server has a public IP with no NAT). Hostname `mail.kimtaeeun.site`, which must be a DNS-only A record.
-- Outbound mail never goes out directly (no PTR on the residential IP). All non-local mail uses the `resend` relay route (`smtp.resend.com:465`, user `resend`, password from the container env `RESEND_RELAY_KEY`). Resend signs with DKIM selector `resend` and uses `send.kimtaeeun.site` as the envelope domain.
+- Stalwart (`mailserver` container) receives mail for `kimtaeeun.site` and `vaxcer.org` directly on port 25 (the KT line allows inbound and outbound 25; the server has a public IP with no NAT). Hostname `mail.kimtaeeun.site`, which must be a DNS-only A record.
+- Outbound mail never goes out directly (no PTR on the residential IP). All non-local mail uses the `resend` relay route (`smtp.resend.com:465`, user `resend`, password from the container env `RESEND_RELAY_KEY`). Resend signs with DKIM selector `resend` and uses `send.<domain>` as the envelope domain, so every sending domain must be verified in Resend.
 - Stalwart's own DKIM is set to manual, because its automatic key rotation needs automated DNS. Do not re-enable it unless DNS automation is added.
 - Docker Desktop on macOS hides the client IP on published ports, which breaks SPF, IPREV, and auth-failure bans. So nginx (native) listens on 25, 465, 993, and 443 and forwards to the container's `127.0.0.1:100xx` ports with `proxy_protocol on`. Stalwart trusts PROXY headers from `172.16.0.0/12` (the compose network gateway, `SystemSettings.proxyTrustedNetworks`). Changing that setting needs a container restart.
 - The admin `http` listener (8080, published on 127.0.0.1:18080) is exempt from PROXY protocol (`overrideProxyTrustedNetworks`), so the CLI can talk to it directly.
 - Stalwart settings live in its Docker volumes, not in this repo. Change them with the CLI on the server: `~/Downloads/mailserver/cli.sh <describe|query|get|update|create|delete> ...` (uses `http://host.docker.internal:18080` and the admin credentials in `.env`).
-- Mailboxes: `contact@kimtaeeun.site`. Admin: `admin@kimtaeeun.site`. TLS certificates come from Let's Encrypt via TLS-ALPN-01 on port 443.
-- Resend domain `kimtaeeun.site` (region ap-northeast-1) must stay verified; its DNS records are `resend._domainkey` TXT, `send` MX and TXT, `rsend` CNAME.
+- Mailboxes: `contact@kimtaeeun.site`, `contact@vaxcer.org` (log in with the full address). Admin: `admin@kimtaeeun.site`. TLS certificates come from Let's Encrypt via TLS-ALPN-01 on port 443, for `mail.kimtaeeun.site` only.
+- `vaxcer.org` (DNS on Cloudflare, same account) has no host of its own: its MX points to `mail.kimtaeeun.site`, and clients connect to `mail.kimtaeeun.site`. Its Stalwart domain uses manual certificate management. Mailbox passwords are in `MAIL_ENV` (`CONTACT_MAILBOX`, `VAXCER_CONTACT_MAILBOX`).
+- Resend domains `kimtaeeun.site` and `vaxcer.org` (region ap-northeast-1) must stay verified; each has `resend._domainkey` TXT, `send` MX and TXT, `rsend` CNAME.
 - Webmail is Roundcube at `webmail.kimtaeeun.site` (Cloudflare-proxied, nginx `servers/webmail.conf` → 127.0.0.1:8081). It logs in over IMAP 993 / SMTP 465 to `mail.kimtaeeun.site`. It cannot live on `mail.kimtaeeun.site` itself because Stalwart terminates TLS on that host's 443 for its ACME TLS-ALPN certificate.
 - Do not add Stalwart's suggested CAA records: they would block Cloudflare's edge certificates.
 
