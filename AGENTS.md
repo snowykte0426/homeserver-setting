@@ -1,6 +1,6 @@
 # AGENTS.md: homeserver-setting
 
-Config and run files for the home server behind `kimtaeeun.site`: nginx config, launchd agents, the `apps/boot-notifier` Python app, the minecraft, mail server, and webmail compose files, and a CD pipeline that applies them to the server. Read this file before making changes.
+Config and run files for the home server behind `kimtaeeun.site`: nginx config, launchd agents, the `apps/boot-notifier` Python app, the mail server and webmail compose files, and a CD pipeline that applies them to the server. Read this file before making changes.
 
 > **IMPORTANT: If you change server setup, containers, paths, routing, CD, or secrets, update this file in the same commit.** On push, the Deploy workflow warns when repo files change but `AGENTS.md` does not.
 
@@ -37,7 +37,7 @@ launchctl kickstart -k gui/$(id -u)/actions.runner.snowykte0426-homeserver-setti
 - **Drift check:** if a server file differs from both the new version and the previous repo version, the run changes nothing and fails. Fix this with `pull-from-server.sh`. A manual run has no previous version to compare against, so any existing server file that differs from the repo counts as drift. In practice a manual run only creates missing files and applies `BOOT_NOTIFIER_ENV`.
 - **Backups:** overwritten files are copied to `~/Downloads/homeserver-setting/backups/<timestamp>/`.
 - **Deletions:** deleting a file from the repo does not delete it on the server. CD only prints a warning.
-- **Post-deploy actions:** nginx changes run `nginx -t` and then `nginx -s reload` (if the test fails, the previous config is restored and the run fails). A docker-startup plist change re-bootstraps that LaunchAgent. boot-notifier changes rebuild and rerun its container. A minecraft, mail, or webmail compose change runs `docker compose up -d` in that directory. A runner plist change is only copied, so restart the runner manually (see [Commands](#commands)).
+- **Post-deploy actions:** nginx changes run `nginx -t` and then `nginx -s reload` (if the test fails, the previous config is restored and the run fails). A docker-startup plist change re-bootstraps that LaunchAgent. boot-notifier changes rebuild and rerun its container. A mail or webmail compose change runs `docker compose up -d` in that directory. A runner plist change is only copied, so restart the runner manually (see [Commands](#commands)).
 - The repo path to server path mapping is `target_of` in `scripts/deploy.sh`, and the reverse sync list is in `scripts/pull-from-server.sh`:
 
 | Repo path | Server path |
@@ -46,7 +46,6 @@ launchctl kickstart -k gui/$(id -u)/actions.runner.snowykte0426-homeserver-setti
 | `scripts/docker-startup.sh`, `scripts/launchd-dispatch.sh` | `~/Downloads/homeserver-setting/scripts/` |
 | `launchd/actions.runner.*.plist`, `launchd/site.kimtaeeun.docker-startup.plist` | `~/Library/LaunchAgents/` |
 | `apps/boot-notifier/*` (not `*.example`) | `~/Downloads/boot-notifier/` |
-| `services/minecraft/docker-compose.yml` | `~/Downloads/minecraft-server/` |
 | `services/mail/docker-compose.yml` | `~/Downloads/mailserver/` |
 | `services/webmail/docker-compose.yml` | `~/Downloads/webmail/` |
 
@@ -70,10 +69,10 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 ## Server
 
 - Mac mini (macOS 26, Apple Silicon), user `snowykte0426`, domain `kimtaeeun.site`.
-- DNS is on Cloudflare. `kimtaeeun.site` and `www` are proxied (Flexible TLS, so the server listens on port 80 only). `mc` and `db` are DNS-only.
+- DNS is on Cloudflare. `kimtaeeun.site` and `www` are proxied (Flexible TLS, so the server listens on port 80 only). `db` and `mail` are DNS-only.
 - It runs on a residential line, so the public IP can change. boot-notifier sends a Discord alert when it does.
-- On 2026-10-02 the public IPv4 changed to `211.54.39.67`. The DNS-only `db`, `mc`, and `mail` records were verified against that address. Proxied records show Cloudflare edge addresses; verify their origin routing with an HTTP request and the nginx access log instead of comparing their public A records to the server IP.
-- After future IP changes, check `db`/`mc`/`mail` A and AAAA records, proxied apex/`www`/`webmail` routes, SSH deployment host secrets in each project's GitHub environment, and mail TLS reachability. nginx upstreams use loopback and container DB clients use `host.docker.internal`, so those addresses should not be replaced with the public IP. boot-notifier reports IP changes but does not update DNS.
+- On 2026-10-02 the public IPv4 changed to `211.54.39.67`. The DNS-only `db` and `mail` records were verified against that address. Proxied records show Cloudflare edge addresses; verify their origin routing with an HTTP request and the nginx access log instead of comparing their public A records to the server IP.
+- After future IP changes, check `db`/`mail` A and AAAA records, proxied apex/`www`/`webmail` routes, SSH deployment host secrets in each project's GitHub environment, and mail TLS reachability. nginx upstreams use loopback and container DB clients use `host.docker.internal`, so those addresses should not be replaced with the public IP. boot-notifier reports IP changes but does not update DNS.
 - Runs Docker Desktop, Homebrew nginx (`brew services`), and Remote Login (SSH).
 
 ## macOS TCC and `~/Downloads`
@@ -92,7 +91,6 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 | sandrone | `ghcr.io/tmp-it-play/sandrone-code-review-bot` | 0.0.0.0:10105 | tmp-it-play/sandrone-code-review-bot CD → `~/Downloads/sandrone` (compose) |
 | claude-trigger | `claude-trigger` | none | it-play/claude-lniter CD → `~/Downloads/Claude-Initer` |
 | boot-notifier | `boot-notifier` | none | this repo, `apps/boot-notifier` → `~/Downloads/boot-notifier` |
-| minecraft | `itzg/minecraft-server` (Fabric) | 127.0.0.1:25565 | this repo, `services/minecraft` → `~/Downloads/minecraft-server` |
 | mailserver | `stalwartlabs/stalwart:v0.16` | 127.0.0.1:10025/10465/10993/10443 (public 25/465/993/443 via nginx), admin 127.0.0.1:18080 | this repo, `services/mail` → `~/Downloads/mailserver` (see [Mail](#mail)) |
 | webmail | `roundcube/roundcubemail:latest-apache` | 127.0.0.1:8081 | this repo, `services/webmail` → `~/Downloads/webmail` (see [Mail](#mail)) |
 | mysql | MySQL 8.0.46 pinned by digest in `services/infra/docker-compose.yml` | 0.0.0.0:3306 | manually applied infra compose, external volume `mysql-restored-20261002-170418-data` |
@@ -100,6 +98,7 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 
 - axia (`~/Downloads/axia`, 127.0.0.1:18080) is an external project with its own deployment. It currently has no container.
 - readygsm was taken down on 2026-09-27 (container, image, and `~/Downloads/readygsm-server` deleted).
+- The minecraft server was taken down on 2026-12-17 (container, image, `~/Downloads/minecraft-server` with its world data, the nginx 25565 stream, and the `mc` DNS record deleted).
 
 ### MySQL recovery on 2026-10-02
 
@@ -139,7 +138,6 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 | `/sandrone/` | sandrone :10105 |
 | `/axia/api/` | axia :18080 |
 | `webmail.kimtaeeun.site` (own server block) | webmail :8081 |
-| TCP 25565 (`stream` in `nginx.conf`) | minecraft |
 | TCP 25, 465, 993, 443 (`stream`, PROXY protocol) | mailserver 127.0.0.1:10025/10465/10993/10443 |
 
 The `axia`, `nxdi-api`, and `sandrone` locations are marker blocks owned by external deploy scripts (see [Rules](#rules)).

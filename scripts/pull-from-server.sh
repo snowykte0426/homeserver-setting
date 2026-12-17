@@ -12,7 +12,6 @@ files=(
   "launchd/actions.runner.snowykte0426-homeserver-setting.homeserver.plist|Library/LaunchAgents/actions.runner.snowykte0426-homeserver-setting.homeserver.plist"
   "scripts/launchd-dispatch.sh|Downloads/homeserver-setting/scripts/launchd-dispatch.sh"
   "scripts/docker-startup.sh|Downloads/homeserver-setting/scripts/docker-startup.sh"
-  "services/minecraft/docker-compose.yml|Downloads/minecraft-server/docker-compose.yml"
   "services/mail/docker-compose.yml|Downloads/mailserver/docker-compose.yml"
   "services/webmail/docker-compose.yml|Downloads/webmail/docker-compose.yml"
   "services/infra/docker-compose.yml|Downloads/homeserver-setting/services/infra/docker-compose.yml"
