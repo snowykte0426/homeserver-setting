@@ -115,7 +115,8 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 - Stalwart settings live in its Docker volumes, not in this repo. Change them with the CLI on the server: `~/Downloads/mailserver/cli.sh <describe|query|get|update|create|delete> ...` (uses `http://host.docker.internal:18080` and the admin credentials in `.env`).
 - Mailboxes: `contact@kimtaeeun.site`, `contact@vaxcer.org` (log in with the full address). Admin: `admin@kimtaeeun.site`. TLS certificates come from Let's Encrypt via TLS-ALPN-01 on port 443, for `mail.kimtaeeun.site` only.
 - `vaxcer.org` (DNS on Cloudflare, same account) has no host of its own: its MX points to `mail.kimtaeeun.site`, and clients connect to `mail.kimtaeeun.site`. Its Stalwart domain uses manual certificate management. Mailbox passwords are in `MAIL_ENV` (`CONTACT_MAILBOX`, `VAXCER_CONTACT_MAILBOX`).
-- Resend domains `kimtaeeun.site` and `vaxcer.org` (region ap-northeast-1) must stay verified; each has `resend._domainkey` TXT, `send` MX and TXT, `rsend` CNAME.
+- Resend domains `kimtaeeun.site` and `vaxcer.org` (region ap-northeast-1) must stay verified. Both use a `resend._domainkey` TXT record and an `rsend` CNAME. `kimtaeeun.site` uses `send` MX and TXT records; `vaxcer.org` uses a `send` CNAME to `send.forge.rmta.net`.
+- `vaxcer.org` DNS: MX 10 `mail.kimtaeeun.site`, SPF `v=spf1 -all`, and a strict `p=reject` DMARC policy (reports go to `contact@vaxcer.org`). All records are DNS-only.
 - Webmail is Roundcube at `webmail.kimtaeeun.site` (Cloudflare-proxied, nginx `servers/webmail.conf` → 127.0.0.1:8081). It logs in over IMAP 993 / SMTP 465 to `mail.kimtaeeun.site`. It cannot live on `mail.kimtaeeun.site` itself because Stalwart terminates TLS on that host's 443 for its ACME TLS-ALPN certificate.
 - Do not add Stalwart's suggested CAA records: they would block Cloudflare's edge certificates.
 
