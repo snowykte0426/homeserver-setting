@@ -2,16 +2,25 @@ name: kimtaeeun-infra
 
 services:
   mysql:
-    image: mysql:8.0
+    # MySQL 8.0.46, pinned to the image used for the verified logical restore.
+    image: mysql@sha256:d0304ed9fdb64a3f6c7ad11a5fb4f13abfc10e6dfa3f288d652e7320c34df7f9
     container_name: mysql
     restart: unless-stopped
     ports:
       - "3306:3306"
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set in .env}
-      MYSQL_DATABASE: hwsence
     volumes:
       - mysql_data:/var/lib/mysql
+    stop_grace_period: 60s
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysql --protocol=socket -u root --batch --skip-column-names -e "SELECT 1"'
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
 
   redis:
     image: redis:7-alpine
@@ -25,4 +34,8 @@ services:
 
 volumes:
   mysql_data:
+    external: true
+    name: mysql-restored-20261002-170418-data
   redis_data:
+    external: true
+    name: kimtaeeun-infra_redis_data

@@ -50,7 +50,7 @@ launchctl kickstart -k gui/$(id -u)/actions.runner.snowykte0426-homeserver-setti
 | `services/mail/docker-compose.yml` | `~/Downloads/mailserver/` |
 | `services/webmail/docker-compose.yml` | `~/Downloads/webmail/` |
 
-These files are reference only and are **not deployed**: `services/infra` (a reconstructed mysql/redis compose) and `launchd/homebrew.mxcl.nginx.plist`.
+These files are **not deployed by CD**: `services/infra` and `launchd/homebrew.mxcl.nginx.plist`. The infrastructure compose is applied manually from `~/Downloads/homeserver-setting/services/infra/docker-compose.yml`; keep that server copy identical to this repo. Apply only MySQL with `docker compose -f ~/Downloads/homeserver-setting/services/infra/docker-compose.yml up -d --no-deps mysql`. Redis remains manually managed; do not run an unscoped `compose up` or `down` for this project.
 
 ## Secrets
 
@@ -59,8 +59,8 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 | Secret | Contents | Local copy | Applied by CD |
 | --- | --- | --- | --- |
 | `BOOT_NOTIFIER_ENV` | the whole boot-notifier `config.env` | `apps/boot-notifier/config.env` | Yes |
-| `MYSQL_ROOT_PASSWORD` | mysql container root password | `services/infra/.env` | No (stored only) |
-| `REDIS_PASSWORD` | redis `--requirepass` value | `services/infra/.env` | No (stored only) |
+| `MYSQL_ROOT_PASSWORD` | mysql container root password | `services/infra/.env` | No (manual infrastructure apply) |
+| `REDIS_PASSWORD` | redis `--requirepass` value | `services/infra/.env` | No (stored only; Redis remains manually managed) |
 | `MAIL_ENV` | the whole mail server `.env` (Stalwart admin, `contact@` mailbox password, `RESEND_RELAY_KEY`) | `services/mail/.env` | No (stored only; server copy at `~/Downloads/mailserver/.env`) |
 | `MAIL_RELAY_KEY` | Resend sending-only API key used as the SMTP relay password | `services/mail/.env` | No (stored only) |
 
@@ -72,6 +72,8 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 - Mac mini (macOS 26, Apple Silicon), user `snowykte0426`, domain `kimtaeeun.site`.
 - DNS is on Cloudflare. `kimtaeeun.site` and `www` are proxied (Flexible TLS, so the server listens on port 80 only). `mc` and `db` are DNS-only.
 - It runs on a residential line, so the public IP can change. boot-notifier sends a Discord alert when it does.
+- On 2026-10-02 the public IPv4 changed to `211.54.39.67`. The DNS-only `db`, `mc`, and `mail` records were verified against that address. Proxied records show Cloudflare edge addresses; verify their origin routing with an HTTP request and the nginx access log instead of comparing their public A records to the server IP.
+- After future IP changes, check `db`/`mc`/`mail` A and AAAA records, proxied apex/`www`/`webmail` routes, SSH deployment host secrets in each project's GitHub environment, and mail TLS reachability. nginx upstreams use loopback and container DB clients use `host.docker.internal`, so those addresses should not be replaced with the public IP. boot-notifier reports IP changes but does not update DNS.
 - Runs Docker Desktop, Homebrew nginx (`brew services`), and Remote Login (SSH).
 
 ## macOS TCC and `~/Downloads`
@@ -86,18 +88,27 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 | Name | Image | Port | Managed by |
 | --- | --- | --- | --- |
 | my-resume | `my-resume:latest` | 127.0.0.1:4173 | snowykte0426/my-resume CD → `~/Downloads/my-resume` |
-| nxdi-server | `nxdi-server:latest` | 127.0.0.1:10104 | it-play/nxdi CD → `~/Downloads/nxdi` (compose `deploy/compose.yml`) |
-| sandrone | `ghcr.io/it-play/sandrone-code-review-bot` | 0.0.0.0:10105 | tmp-it-play/sandrone-code-review-bot CD → `~/Downloads/sandrone` (compose) |
+| nxdi-server | `nxdi-server:latest` | 127.0.0.1:10104 | tmp-it-play/nxdi CD → `~/Downloads/nxdi` (compose `deploy/compose.yml`) |
+| sandrone | `ghcr.io/tmp-it-play/sandrone-code-review-bot` | 0.0.0.0:10105 | tmp-it-play/sandrone-code-review-bot CD → `~/Downloads/sandrone` (compose) |
 | claude-trigger | `claude-trigger` | none | it-play/claude-lniter CD → `~/Downloads/Claude-Initer` |
 | boot-notifier | `boot-notifier` | none | this repo, `apps/boot-notifier` → `~/Downloads/boot-notifier` |
 | minecraft | `itzg/minecraft-server` (Fabric) | 127.0.0.1:25565 | this repo, `services/minecraft` → `~/Downloads/minecraft-server` |
 | mailserver | `stalwartlabs/stalwart:v0.16` | 127.0.0.1:10025/10465/10993/10443 (public 25/465/993/443 via nginx), admin 127.0.0.1:18080 | this repo, `services/mail` → `~/Downloads/mailserver` (see [Mail](#mail)) |
 | webmail | `roundcube/roundcubemail:latest-apache` | 127.0.0.1:8081 | this repo, `services/webmail` → `~/Downloads/webmail` (see [Mail](#mail)) |
-| mysql | `mysql:8.0` | 0.0.0.0:3306 | started manually, volume `kimtaeeun-infra_mysql_data` |
+| mysql | MySQL 8.0.46 pinned by digest in `services/infra/docker-compose.yml` | 0.0.0.0:3306 | manually applied infra compose, external volume `mysql-restored-20261002-170418-data` |
 | redis | `redis:7-alpine` | 0.0.0.0:6379 | started manually, volume `kimtaeeun-infra_redis_data` |
 
 - axia (`~/Downloads/axia`, 127.0.0.1:18080) is an external project with its own deployment. It currently has no container.
 - readygsm was taken down on 2026-09-27 (container, image, and `~/Downloads/readygsm-server` deleted).
+
+### MySQL recovery on 2026-10-02
+
+- The previous MySQL instance repeatedly aborted on `fut0lst.ic:82`. A separate copy started with `innodb_force_recovery=2`; all databases were dumped and restored into a fresh volume using the same MySQL 8.0.46 image. Production runs without forced recovery.
+- The four application databases (`axia`, `nxdi`, `readygsm`, `sandrone`) had matching data dump hashes, table row counts, and equivalent schema definitions before cutover. Account/grant data and routines/triggers/events also matched the recovery instance. This verifies the restore against recoverable data, not against an unavailable pre-incident backup.
+- The original container is retained as `mysql-pre-recovery-20261002`, with automatic restart disabled, on `kimtaeeun-infra_mysql_data`. Keep it stopped. The level-1/level-2 recovery containers also remain stopped.
+- `mysql-restored-20261002-170418` is the stopped validation container sharing the **live production volume**. Never start it while `mysql` is running. Production must be the only running container mounting that volume.
+- Preserve `~/Downloads/mysql-preserve.I5byt0/`: `mysql-data.tar` and its checksum, `sql-all.D8I30f/all-databases.sql` and its checksum, and the private pre-cutover container configuration. These contain sensitive data and must not enter Git.
+- The production compose uses an external volume so it cannot silently initialize an empty replacement if the restored volume is missing. Its healthcheck executes an authenticated `SELECT 1`; it has a 60-second graceful stop period. The server-side infrastructure `.env` is mode 0600 and retains the existing credentials.
 
 ### Startup and reboot
 
@@ -123,6 +134,7 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 | Path | Upstream |
 | --- | --- |
 | `/` | my-resume :4173 |
+| `www.kimtaeeun.site` (own server block) | HTTP 308 to `https://kimtaeeun.site`, preserving path/query |
 | `/nxdi-api/` | nxdi-server :10104 |
 | `/sandrone/` | sandrone :10105 |
 | `/axia/api/` | axia :18080 |
@@ -132,9 +144,11 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 
 The `axia`, `nxdi-api`, and `sandrone` locations are marker blocks owned by external deploy scripts (see [Rules](#rules)).
 
+`www` is handled by `nginx/servers/www.conf`; keep it out of the apex server's `server_name` list. The resume preview server accepts the apex host but rejects `www` with HTTP 403. Keep the redirect in its own file because the NXDI deployment inserts its marker block before the last closing brace in `kimtaeeun.conf`.
+
 ## Known issues
 
 - GitHub Actions in the it-play org repos (nxdi, claude-lniter) do not run on push, and manual runs return HTTP 500.
-- sandrone moved to `tmp-it-play/sandrone-code-review-bot` (a fork of the it-play repo) with a new GitHub App `sandrone-code-review` (App ID 5097177). Its CD has not run from the new repo yet; the server copy was updated by hand.
+- sandrone moved to `tmp-it-play/sandrone-code-review-bot` (a fork of the it-play repo) with a new GitHub App `sandrone-code-review` (App ID 5097177). Its CD deploys from the new repository.
 - The redis password is in plain text in the container command.
 - SSH password login is still enabled.

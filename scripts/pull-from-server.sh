@@ -15,7 +15,9 @@ files=(
   "services/minecraft/docker-compose.yml|Downloads/minecraft-server/docker-compose.yml"
   "services/mail/docker-compose.yml|Downloads/mailserver/docker-compose.yml"
   "services/webmail/docker-compose.yml|Downloads/webmail/docker-compose.yml"
+  "services/infra/docker-compose.yml|Downloads/homeserver-setting/services/infra/docker-compose.yml"
   "nginx/servers/webmail.conf|/opt/homebrew/etc/nginx/servers/webmail.conf"
+  "nginx/servers/www.conf|/opt/homebrew/etc/nginx/servers/www.conf"
 )
 
 for entry in "${files[@]}"; do
