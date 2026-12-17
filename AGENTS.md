@@ -71,8 +71,7 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 - Mac mini (macOS 26, Apple Silicon), user `snowykte0426`, domain `kimtaeeun.site`.
 - DNS is on Cloudflare. `kimtaeeun.site` and `www` are proxied (Flexible TLS, so the server listens on port 80 only). `db` and `mail` are DNS-only.
 - It runs on a residential line, so the public IP can change. boot-notifier sends a Discord alert when it does.
-- On 2026-10-02 the public IPv4 changed to `211.54.39.67`. The DNS-only `db` and `mail` records were verified against that address. Proxied records show Cloudflare edge addresses; verify their origin routing with an HTTP request and the nginx access log instead of comparing their public A records to the server IP.
-- After future IP changes, check `db`/`mail` A and AAAA records, proxied apex/`www`/`webmail` routes, SSH deployment host secrets in each project's GitHub environment, and mail TLS reachability. nginx upstreams use loopback and container DB clients use `host.docker.internal`, so those addresses should not be replaced with the public IP. boot-notifier reports IP changes but does not update DNS.
+- After an IP change, update the DNS-only `db` and `mail` records and the SSH host secrets in each project's GitHub environment. boot-notifier reports the change but does not update DNS.
 - Runs Docker Desktop, Homebrew nginx (`brew services`), and Remote Login (SSH).
 
 ## macOS TCC and `~/Downloads`
@@ -97,17 +96,8 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 | redis | `redis:7-alpine` | 0.0.0.0:6379 | started manually, volume `kimtaeeun-infra_redis_data` |
 
 - axia (`~/Downloads/axia`, 127.0.0.1:18080) is an external project with its own deployment. It currently has no container.
-- readygsm was taken down on 2026-09-27 (container, image, and `~/Downloads/readygsm-server` deleted).
-- The minecraft server was taken down on 2026-12-17 (container, image, `~/Downloads/minecraft-server` with its world data, the nginx 25565 stream, and the `mc` DNS record deleted).
 
-### MySQL recovery on 2026-10-02
-
-- The previous MySQL instance repeatedly aborted on `fut0lst.ic:82`. A separate copy started with `innodb_force_recovery=2`; all databases were dumped and restored into a fresh volume using the same MySQL 8.0.46 image. Production runs without forced recovery.
-- The four application databases (`axia`, `nxdi`, `readygsm`, `sandrone`) had matching data dump hashes, table row counts, and equivalent schema definitions before cutover. Account/grant data and routines/triggers/events also matched the recovery instance. This verifies the restore against recoverable data, not against an unavailable pre-incident backup.
-- The original container is retained as `mysql-pre-recovery-20261002`, with automatic restart disabled, on `kimtaeeun-infra_mysql_data`. Keep it stopped. The level-1/level-2 recovery containers also remain stopped.
-- `mysql-restored-20261002-170418` is the stopped validation container sharing the **live production volume**. Never start it while `mysql` is running. Production must be the only running container mounting that volume.
-- Preserve `~/Downloads/mysql-preserve.I5byt0/`: `mysql-data.tar` and its checksum, `sql-all.D8I30f/all-databases.sql` and its checksum, and the private pre-cutover container configuration. These contain sensitive data and must not enter Git.
-- The production compose uses an external volume so it cannot silently initialize an empty replacement if the restored volume is missing. Its healthcheck executes an authenticated `SELECT 1`; it has a 60-second graceful stop period. The server-side infrastructure `.env` is mode 0600 and retains the existing credentials.
+- The stopped containers `mysql-restored-20261002-170418` (mounts the live mysql volume) and `mysql-pre-recovery-20261002` must stay stopped. Never run a second container on the live mysql volume.
 
 ### Startup and reboot
 
@@ -119,7 +109,7 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 
 - Stalwart (`mailserver` container) receives mail for `kimtaeeun.site` directly on port 25 (the KT line allows inbound and outbound 25; the server has a public IP with no NAT). Hostname `mail.kimtaeeun.site`, which must be a DNS-only A record.
 - Outbound mail never goes out directly (no PTR on the residential IP). All non-local mail uses the `resend` relay route (`smtp.resend.com:465`, user `resend`, password from the container env `RESEND_RELAY_KEY`). Resend signs with DKIM selector `resend` and uses `send.kimtaeeun.site` as the envelope domain.
-- Stalwart's own DKIM is set to manual and its generated keys were deleted, because its automatic key rotation needs automated DNS. Do not re-enable it unless DNS automation is added.
+- Stalwart's own DKIM is set to manual, because its automatic key rotation needs automated DNS. Do not re-enable it unless DNS automation is added.
 - Docker Desktop on macOS hides the client IP on published ports, which breaks SPF, IPREV, and auth-failure bans. So nginx (native) listens on 25, 465, 993, and 443 and forwards to the container's `127.0.0.1:100xx` ports with `proxy_protocol on`. Stalwart trusts PROXY headers from `172.16.0.0/12` (the compose network gateway, `SystemSettings.proxyTrustedNetworks`). Changing that setting needs a container restart.
 - The admin `http` listener (8080, published on 127.0.0.1:18080) is exempt from PROXY protocol (`overrideProxyTrustedNetworks`), so the CLI can talk to it directly.
 - Stalwart settings live in its Docker volumes, not in this repo. Change them with the CLI on the server: `~/Downloads/mailserver/cli.sh <describe|query|get|update|create|delete> ...` (uses `http://host.docker.internal:18080` and the admin credentials in `.env`).
@@ -142,11 +132,10 @@ Values live only in GitHub Secrets (`snowykte0426/homeserver-setting`) and in lo
 
 The `axia`, `nxdi-api`, and `sandrone` locations are marker blocks owned by external deploy scripts (see [Rules](#rules)).
 
-`www` is handled by `nginx/servers/www.conf`; keep it out of the apex server's `server_name` list. The resume preview server accepts the apex host but rejects `www` with HTTP 403. Keep the redirect in its own file because the NXDI deployment inserts its marker block before the last closing brace in `kimtaeeun.conf`.
+`www` is handled by `nginx/servers/www.conf`; keep it out of the apex server's `server_name` list. Keep it in its own file because the NXDI deployment inserts its marker block before the last closing brace in `kimtaeeun.conf`.
 
 ## Known issues
 
 - GitHub Actions in the it-play org repos (nxdi, claude-lniter) do not run on push, and manual runs return HTTP 500.
-- sandrone moved to `tmp-it-play/sandrone-code-review-bot` (a fork of the it-play repo) with a new GitHub App `sandrone-code-review` (App ID 5097177). Its CD deploys from the new repository.
 - The redis password is in plain text in the container command.
 - SSH password login is still enabled.
